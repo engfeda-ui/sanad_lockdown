@@ -77,10 +77,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($action)) {
     require_sesskey();
 
     if ($action === 'revoke' && $uid > 0) {
-        token_manager::revoke($quiz->id, $uid);
-        $notifymsg  = get_string('session_revoked', 'quizaccess_sanad_lockdown');
-        $notifytype = \core\output\notification::NOTIFY_SUCCESS;
+        // Only sessions of users enrolled in this course may be revoked here.
+        if (!is_enrolled($context, $uid, '', true)) {
+            $notifymsg  = get_string('usernotenrolled', 'quizaccess_sanad_lockdown');
+            $notifytype = \core\output\notification::NOTIFY_ERROR;
+        } else {
+            token_manager::revoke($quiz->id, $uid);
+            $notifymsg  = get_string('session_revoked', 'quizaccess_sanad_lockdown');
+            $notifytype = \core\output\notification::NOTIFY_SUCCESS;
+        }
     } elseif ($action === 'reissue' && $uid > 0) {
+        // Only enrolled users of this course may be re-issued a session here.
+        if (!is_enrolled($context, $uid, '', true)) {
+            $notifymsg  = get_string('usernotenrolled', 'quizaccess_sanad_lockdown');
+            $notifytype = \core\output\notification::NOTIFY_ERROR;
+        } else {
         // Re-issue a QR token for this student.
         $expiry  = (int)$settings->tokenexpiry;
         $newtoken = token_manager::issue($quiz->id, $uid, '', $expiry);
@@ -93,6 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($action)) {
 
         $notifymsg  = get_string('session_reissued', 'quizaccess_sanad_lockdown');
         $notifytype = \core\output\notification::NOTIFY_SUCCESS;
+        }
     } elseif ($action === 'newexitpassword') {
         // Regenerate the exam exit password. Only a bcrypt hash is stored; the
         // plain code is revealed exactly once via a session flash message.
@@ -141,19 +153,67 @@ function sanad_get_enrolled_students(int $courseid, context_module $context): ar
 }
 
 /**
+ * Bulk-preload sessions and recent violations for all monitored students.
+ *
+ * Two indexed queries regardless of cohort size (eliminates per-student N+1).
+ *
+ * @param int $quizid The quiz ID.
+ * @param array $userids Enrolled student IDs.
+ * @return array [sessionsbyuser, violationsbyuser] (violations capped at 50 per user).
+ */
+function sanad_preload_monitor_data(int $quizid, array $userids): array {
+    global $DB;
+    $sessionsbyuser = [];
+    $violationsbyuser = [];
+    if (empty($userids)) {
+        return [$sessionsbyuser, $violationsbyuser];
+    }
+    [$insql, $inparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'monuid');
+    $params = array_merge(['quizid' => $quizid], $inparams);
+    $sessions = $DB->get_records_sql(
+        "SELECT * FROM {quizaccess_sanad_lockdown_se} WHERE quizid = :quizid AND userid $insql",
+        $params
+    );
+    foreach ($sessions as $session) {
+        $sessionsbyuser[$session->userid] = $session;
+    }
+    $violationrows = $DB->get_records_sql(
+        "SELECT * FROM {quizaccess_sanad_lockdown_vi}
+          WHERE quizid = :quizid AND userid $insql
+       ORDER BY timecreated DESC",
+        $params
+    );
+    foreach ($violationrows as $v) {
+        if (!isset($violationsbyuser[$v->userid])) {
+            $violationsbyuser[$v->userid] = [];
+        }
+        if (count($violationsbyuser[$v->userid]) < 50) {
+            $violationsbyuser[$v->userid][] = $v;
+        }
+    }
+    return [$sessionsbyuser, $violationsbyuser];
+}
+
+/**
  * Build the monitoring data row for a single student.
  *
  * @param object $user The user object.
  * @param int $quizid The quiz ID.
  * @param object $settings The quiz lockdown settings.
+ * @param array|null $preload Optional [sessionsbyuser, violationsbyuser] from sanad_preload_monitor_data().
+ * @param int $cmidval Optional course-module ID (avoids repeated lookups for QR URLs).
  * @return array The student monitoring row data.
  */
-function sanad_build_student_row(object $user, int $quizid, object $settings): array
+function sanad_build_student_row(object $user, int $quizid, object $settings, ?array $preload = null, int $cmidval = 0): array
 {
     global $DB;
 
     $now     = time();
-    $session = $DB->get_record('quizaccess_sanad_lockdown_se', ['quizid' => $quizid, 'userid' => $user->id]);
+    if ($preload !== null) {
+        $session = $preload[0][$user->id] ?? null;
+    } else {
+        $session = $DB->get_record('quizaccess_sanad_lockdown_se', ['quizid' => $quizid, 'userid' => $user->id]);
+    }
 
     // Session status.
     if (!$session) {
@@ -173,15 +233,20 @@ function sanad_build_student_row(object $user, int $quizid, object $settings): a
         $lastheartbeat = $session->timeexpires - 120; // timeexpires is set to now+120 on heartbeat.
     }
 
-    // Violations.
-    $violations = $DB->get_records(
-        'quizaccess_sanad_lockdown_vi',
-        ['quizid' => $quizid, 'userid' => $user->id],
-        'timecreated DESC',
-        '*',
-        0,
-        50
-    );
+    // Violations (preloaded bulk map when available, else single indexed query).
+    if ($preload !== null) {
+        $violationrows = $preload[1][$user->id] ?? [];
+    } else {
+        $violationrows = array_values($DB->get_records(
+            'quizaccess_sanad_lockdown_vi',
+            ['quizid' => $quizid, 'userid' => $user->id],
+            'timecreated DESC',
+            '*',
+            0,
+            50
+        ));
+    }
+    $violations = $violationrows;
     $violationcount = count($violations);
 
     $mappedviolations = [];
@@ -198,8 +263,10 @@ function sanad_build_student_row(object $user, int $quizid, object $settings): a
     // QR url for this student (only if active session exists and not expired).
     $qrurl = '';
     if ($status === 'active' && $session) {
-        $cm = get_coursemodule_from_instance('quiz', $quizid);
-        $cmidval = $cm ? (int)$cm->id : 0;
+        if ($cmidval <= 0) {
+            $cm = get_coursemodule_from_instance('quiz', $quizid);
+            $cmidval = $cm ? (int)$cm->id : 0;
+        }
         $qrurl = token_manager::build_launch_url($quizid, $cmidval, $session->token);
     }
 
@@ -231,9 +298,11 @@ function sanad_build_student_row(object $user, int $quizid, object $settings): a
 if ($ajax) {
     header('Content-Type: application/json; charset=utf-8');
     $students = sanad_get_enrolled_students($course->id, $context);
+    $studentids = array_keys($students);
+    $preload = sanad_preload_monitor_data($quiz->id, $studentids);
     $rows = [];
     foreach ($students as $student) {
-        $row = sanad_build_student_row($student, $quiz->id, $settings);
+        $row = sanad_build_student_row($student, $quiz->id, $settings, $preload, $cmid);
         $rows[] = [
             'userid'         => $student->id,
             'fullname'       => fullname($student),
@@ -252,8 +321,9 @@ if ($ajax) {
 // ── Build full page data ──────────────────────────────────────────────────────
 $students = sanad_get_enrolled_students($course->id, $context);
 $studentrows = [];
+$preload = sanad_preload_monitor_data($quiz->id, array_keys($students));
 foreach ($students as $student) {
-    $studentrows[] = sanad_build_student_row($student, $quiz->id, $settings);
+    $studentrows[] = sanad_build_student_row($student, $quiz->id, $settings, $preload, $cmid);
 }
 
 $activecnt  = count(array_filter($studentrows, fn($r) => $r['status'] === 'active'));
@@ -475,7 +545,9 @@ function sanad_render_student_row(array $row, int $cmid, string $sesskey): strin
     $tdstatus = html_writer::tag('td', sanad_status_badge($status), ['class' => 'sanad-td-status']);
 
     // Device ID.
-    $devshort = $deviceid ? '<code title="' . s($deviceid) . '">' . substr($deviceid, 0, 12) . '…</code>' : '<span class="text-muted">—</span>';
+    $devshort = $deviceid
+        ? '<code title="' . s($deviceid) . '">' . s(substr($deviceid, 0, 12)) . '…</code>'
+        : '<span class="text-muted">-</span>';
     $tddevice = html_writer::tag('td', $devshort);
 
     // Last heartbeat.

@@ -170,6 +170,18 @@ class api_handler {
         $device = $DB->get_record('quizaccess_sanad_lockdown_de', ['hardwareid' => $hardwareid]);
 
         if (!$device) {
+            // Throttle auto-registration site-wide so random hardware IDs cannot fill the table.
+            $hourago = time() - 3600;
+            $recentregs = $DB->count_records_select(
+                'quizaccess_sanad_lockdown_de',
+                'timecreated > :hourago',
+                ['hourago' => $hourago]
+            );
+            if ($recentregs >= 200) {
+                http_response_code(429);
+                echo json_encode(['error' => 'Too many device registrations. Try again later.']);
+                return;
+            }
             // Auto-register in a pending state.
             $device               = new \stdClass();
             $device->hardwareid   = $hardwareid;

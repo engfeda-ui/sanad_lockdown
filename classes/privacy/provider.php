@@ -64,6 +64,7 @@ class provider implements
                 'quizid'        => 'privacy:metadata:quizaccess_sanad_lockdown_vi:quizid',
                 'violationtype' => 'privacy:metadata:quizaccess_sanad_lockdown_vi:violationtype',
                 'deviceid'      => 'privacy:metadata:quizaccess_sanad_lockdown_vi:deviceid',
+                'ip'            => 'privacy:metadata:quizaccess_sanad_lockdown_vi:ip',
                 'details'       => 'privacy:metadata:quizaccess_sanad_lockdown_vi:details',
                 'timecreated'   => 'privacy:metadata:quizaccess_sanad_lockdown_vi:timecreated',
             ],
@@ -164,8 +165,9 @@ class provider implements
         $sessions = $DB->get_recordset_sql($sql, $params);
         foreach ($sessions as $session) {
             $context = \context::instance_by_id($session->contextid);
+            // Never export the raw bearer token: it grants exam access while valid.
             $data = (object)[
-                'token' => $session->token,
+                'hasactivetoken' => !empty($session->token) && $session->timeexpires > time(),
                 'deviceid' => $session->deviceid,
                 'timecreated' => \core_privacy\local\request\transform::datetime($session->timecreated),
                 'timeexpires' => \core_privacy\local\request\transform::datetime($session->timeexpires),
@@ -189,6 +191,7 @@ class provider implements
             $data = (object)[
                 'violationtype' => $violation->violationtype,
                 'deviceid' => $violation->deviceid,
+                'ip' => $violation->ip,
                 'details' => $violation->details,
                 'timecreated' => \core_privacy\local\request\transform::datetime($violation->timecreated),
             ];

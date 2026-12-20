@@ -146,6 +146,11 @@ class token_manager {
             return false;
         }
 
+        // Verify HMAC signature and embedded quiz binding before the DB lookup.
+        if (!self::verify_token_signature($token, $quizid)) {
+            return false;
+        }
+
         // Find the session record by token and quizid.
         $record = $DB->get_record('quizaccess_sanad_lockdown_se', [
             'token'  => $token,
@@ -211,8 +216,8 @@ class token_manager {
             if (empty($record->deviceid) && !empty($requestdeviceid)) {
                 $record->deviceid = $requestdeviceid;
                 $DB->update_record('quizaccess_sanad_lockdown_se', $record);
-            } else if (!empty($record->deviceid) && !empty($requestdeviceid) && $record->deviceid !== $requestdeviceid) {
-                // If the device ID in request does not match the bound device ID, log violation and deny.
+            } else if (!empty($record->deviceid) && $record->deviceid !== $requestdeviceid) {
+                // Device binding is mandatory: a missing or mismatched device is denied.
                 violation_logger::log(
                     $quizid,
                     $userid,
@@ -224,6 +229,31 @@ class token_manager {
             }
         }
 
+        return true;
+    }
+
+    /**
+     * Verify a token's HMAC-SHA256 signature and embedded quiz binding.
+     *
+     * @param string $token Raw token (payload base64url + "." + signature base64url).
+     * @param int $quizid Expected quiz ID embedded in the payload.
+     * @return bool True if the signature is valid and bound to this quiz.
+     */
+    public static function verify_token_signature(string $token, int $quizid): bool {
+        $parts = explode('.', $token);
+        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+            return false;
+        }
+        [$payloadb64, $sig] = $parts;
+        $secret = self::get_site_secret();
+        $expected = self::base64url_encode(hash_hmac('sha256', $payloadb64, $secret, true));
+        if (!hash_equals($expected, $sig)) {
+            return false;
+        }
+        $payload = json_decode(self::base64url_decode($payloadb64), true);
+        if (!is_array($payload) || !isset($payload['q']) || (int)$payload['q'] !== $quizid) {
+            return false;
+        }
         return true;
     }
 
@@ -354,5 +384,17 @@ class token_manager {
      */
     private static function base64url_encode(string $data): string {
         return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+    }
+
+    /**
+     * URL-safe base64 decoding (restores padding).
+     *
+     * @param string $data URL-safe base64 string.
+     * @return string Raw bytes.
+     */
+    private static function base64url_decode(string $data): string {
+        $padded = strtr($data, '-_', '+/');
+        $padlen = (4 - strlen($padded) % 4) % 4;
+        return (string)base64_decode($padded . str_repeat('=', $padlen), true);
     }
 }

@@ -100,6 +100,7 @@ $string['confirm_revoke']       = 'هل أنت متأكد من إلغاء جلس
 // Action feedbacks.
 $string['session_revoked']      = 'تم إلغاء الجلسة بنجاح.';
 $string['session_reissued']     = 'تم إصدار رمز جلسة جديد. أظهر رمز QR للطالب.';
+$string['usernotenrolled'] = 'هذا المستخدم غير ملتحق بالمقرر.';
 
 // QR modal.
 $string['qrmodal_title']        = 'امسح للبدء في الاختبار';
@@ -129,6 +130,7 @@ $string['privacy:metadata:quizaccess_sanad_lockdown_vi:userid'] = 'المستخ�
 $string['privacy:metadata:quizaccess_sanad_lockdown_vi:quizid'] = 'الاختبار الذي تم رصد المخالفة به.';
 $string['privacy:metadata:quizaccess_sanad_lockdown_vi:violationtype'] = 'نوع المخالفة الأمنية.';
 $string['privacy:metadata:quizaccess_sanad_lockdown_vi:deviceid'] = 'بصمة الجهاز وقت حدوث المخالفة.';
+$string['privacy:metadata:quizaccess_sanad_lockdown_vi:ip'] = 'عنوان IP الخاص بالعميل وقت المخالفة.';
 $string['privacy:metadata:quizaccess_sanad_lockdown_vi:details'] = 'تفاصيل إضافية للمخالفة.';
 $string['privacy:metadata:quizaccess_sanad_lockdown_vi:timecreated'] = 'وقت حدوث المخالفة.';
 

@@ -465,7 +465,7 @@ echo $OUTPUT->header();
                                             <strong style="color: var(--dash-text);"><?php echo s($d->devicebrand); ?></strong><br>
                                             <span style="font-size: 12px; color: var(--dash-text-muted);"><?php echo s($d->devicemodel); ?></span>
                                         </td>
-                                        <td style="font-family: monospace; font-size: 15px; font-weight: 700; color: var(--dash-accent);"><?php echo $formattedid; ?></td>
+                                        <td style="font-family: monospace; font-size: 15px; font-weight: 700; color: var(--dash-accent);"><?php echo s($formattedid); ?></td>
                                         <td>
                                             <span class="sanad-badge sanad-badge-<?php echo $badgeclass; ?>"><?php echo $badgelabel; ?></span>
                                         </td>
@@ -519,7 +519,7 @@ echo $OUTPUT->header();
                                             <strong><?php echo s($s->firstname . ' ' . $s->lastname); ?></strong><br>
                                             <span style="font-size: 11px; color: var(--dash-text-muted);"><?php echo s($s->email); ?></span>
                                         </td>
-                                        <td style="font-family: monospace; font-size: 14px; font-weight: 700; color: var(--dash-accent);"><?php echo $formatteddevice; ?></td>
+                                        <td style="font-family: monospace; font-size: 14px; font-weight: 700; color: var(--dash-accent);"><?php echo s($formatteddevice); ?></td>
                                         <td><strong><?php echo s($s->quizname); ?></strong></td>
                                         <td><?php echo userdate($s->timecreated, '%H:%M:%S (%d-%m-%Y)'); ?></td>
                                         <td style="color: var(--dash-success); font-weight: 700;"><?php echo userdate($s->timeexpires, '%H:%M:%S'); ?></td>

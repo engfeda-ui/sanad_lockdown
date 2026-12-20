@@ -200,7 +200,7 @@ define(['jquery', 'core/ajax', 'core/notification'], function($, Ajax, Notificat
                         violTd.innerHTML = '<button type="button" class="' + vcls + ' sanad-btn-violations"'
                             + ' data-userid="' + s.userid + '"'
                             + ' data-name="' + escHtml(s.fullname) + '"'
-                            + ' data-violations=\'' + JSON.stringify(s.violations) + '\'>'
+                            + ' data-violations=\'' + escHtml(JSON.stringify(s.violations)) + '\'>'
                             + '<i class="fa fa-exclamation-triangle mr-1"></i>' + cnt
                             + '</button>';
                     } else {

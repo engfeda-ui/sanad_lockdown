@@ -104,6 +104,7 @@ $string['confirm_revoke']       = 'Are you sure you want to revoke this student\
 // Session actions feedback.
 $string['session_revoked']      = 'Session revoked successfully.';
 $string['session_reissued']     = 'New session token issued. Show the QR code to the student.';
+$string['usernotenrolled']      = 'This user is not enrolled in the course.';
 
 // QR modal.
 $string['qrmodal_title']        = 'Scan to Start Exam';
@@ -132,6 +133,7 @@ $string['privacy:metadata:quizaccess_sanad_lockdown_vi:userid'] = 'The user asso
 $string['privacy:metadata:quizaccess_sanad_lockdown_vi:quizid'] = 'The quiz during which the violation was detected.';
 $string['privacy:metadata:quizaccess_sanad_lockdown_vi:violationtype'] = 'The type of violation recorded.';
 $string['privacy:metadata:quizaccess_sanad_lockdown_vi:deviceid'] = 'The device fingerprint at time of violation.';
+$string['privacy:metadata:quizaccess_sanad_lockdown_vi:ip'] = 'The client IP address at time of violation.';
 $string['privacy:metadata:quizaccess_sanad_lockdown_vi:details'] = 'Additional context about the violation.';
 $string['privacy:metadata:quizaccess_sanad_lockdown_vi:timecreated'] = 'When the violation occurred.';
 
