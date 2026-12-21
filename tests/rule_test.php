@@ -39,22 +39,31 @@ class rule_test extends \advanced_testcase {
         $quizid = 100;
         $userid = 200;
         $deviceid = 'test-device-123';
-        // 1. Issue a token.
+        // 1. Issue a token bound to a device.
         $token = token_manager::issue($quizid, $userid, $deviceid, 1800);
         $this->assertNotEmpty($token);
 
-        // 2. Validate valid token.
-        $this->assertTrue(token_manager::validate($quizid, $userid, $token));
+        try {
+            // 2. Validate with missing or mismatched device fails.
+            unset($_SERVER[token_manager::HEADER_DEVICE]);
+            $this->assertFalse(token_manager::validate($quizid, $userid, $token));
 
-        // 3. Validate with wrong user.
-        $this->assertFalse(token_manager::validate($quizid, $userid + 1, $token));
+            // 3. Validate valid token with matching device succeeds.
+            $_SERVER[token_manager::HEADER_DEVICE] = $deviceid;
+            $this->assertTrue(token_manager::validate($quizid, $userid, $token));
 
-        // 4. Validate with wrong quiz.
-        $this->assertFalse(token_manager::validate($quizid + 1, $userid, $token));
+            // 4. Validate with wrong user.
+            $this->assertFalse(token_manager::validate($quizid, $userid + 1, $token));
 
-        // 5. Revoke.
-        token_manager::revoke($quizid, $userid);
-        $this->assertFalse(token_manager::validate($quizid, $userid, $token));
+            // 5. Validate with wrong quiz.
+            $this->assertFalse(token_manager::validate($quizid + 1, $userid, $token));
+
+            // 6. Revoke.
+            token_manager::revoke($quizid, $userid);
+            $this->assertFalse(token_manager::validate($quizid, $userid, $token));
+        } finally {
+            unset($_SERVER[token_manager::HEADER_DEVICE]);
+        }
     }
 
     public function test_token_expiration() {
